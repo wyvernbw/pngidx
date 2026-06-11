@@ -13,7 +13,7 @@ fn criterion_benchmark(c: &mut Criterion) {
     let spritesheet = DynamicImage::from_decoder(decoder).expect("failed to decode png");
 
     c.benchmark_group("process_image")
-        .sample_size(20)
+        .sample_size(10)
         .bench_function("process_image", |b| {
             b.iter(|| {
                 process_image(black_box(&clut), black_box(&spritesheet)).expect("bench failed");

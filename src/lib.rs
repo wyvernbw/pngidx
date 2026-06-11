@@ -131,7 +131,7 @@ pub fn process_image(img: &DynamicImage, clut: &DynamicImage) -> miette::Result<
                     let (x, y) = find_closest_color_in_clut(bytes[3], pixel, clut);
                     (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8)
                 })
-                .par_bridge()
+                .collect::<Vec<u8>>()
         })
         .collect::<Vec<u8>>();
     let new_img_len = new_img.len();
