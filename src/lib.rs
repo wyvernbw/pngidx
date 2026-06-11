@@ -13,10 +13,13 @@ use image::{
 use miette::{IntoDiagnostic, miette};
 use rayon::{
     iter::{
-        IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelIterator,
+        IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelBridge,
+        ParallelIterator,
     },
     slice::ParallelSlice,
 };
+
+const CACHELINE: usize = 64;
 
 #[derive(Debug, Parser)]
 struct CliArgs {
@@ -83,11 +86,10 @@ fn read_png(path: &Path) -> miette::Result<DynamicImage> {
     DynamicImage::from_decoder(img).into_diagnostic()
 }
 
-pub fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32, u32) {
-    if pixel.0[3] == 0 {
+pub fn find_closest_color_in_clut(alpha: u8, pixel: Vec3A, clut: &DynamicImage) -> (u32, u32) {
+    if alpha == 0 {
         return (0, 0);
     }
-    let pixel = Vec3A::from_array([pixel.0[0] as f32, pixel.0[1] as f32, pixel.0[2] as f32]);
 
     let (w, _) = clut.dimensions();
     let closest = clut
@@ -119,11 +121,17 @@ pub fn process_image(img: &DynamicImage, clut: &DynamicImage) -> miette::Result<
     let clut = &clut;
     let new_img = img
         .as_bytes()
-        .chunks_exact(4)
-        .map(|bytes| {
-            let pixel = Rgba::from_slice(bytes);
-            let (x, y) = find_closest_color_in_clut(*pixel, clut);
-            (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8)
+        .par_chunks(CACHELINE)
+        .flat_map(|chunk| {
+            chunk
+                .chunks_exact(4)
+                .map(|bytes| {
+                    let pixel =
+                        Vec3A::from_array([bytes[0] as f32, bytes[1] as f32, bytes[2] as f32]);
+                    let (x, y) = find_closest_color_in_clut(bytes[3], pixel, clut);
+                    (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8)
+                })
+                .par_bridge()
         })
         .collect::<Vec<u8>>();
     let new_img_len = new_img.len();

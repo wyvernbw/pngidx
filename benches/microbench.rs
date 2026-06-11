@@ -1,7 +1,8 @@
+use glam::Vec3A;
 use gungraun::prelude::*;
-use image::{DynamicImage, ImageBuffer, Rgba};
-use pngidx::find_closest_color_in_clut;
-use std::hint::black_box;
+use image::{DynamicImage, ImageBuffer, Rgba, codecs::png::PngDecoder};
+use pngidx::{find_closest_color_in_clut, process_image};
+use std::{hint::black_box, io::Cursor};
 
 static CLUT: &[u8] = include_bytes!("../assets/walk-turn.clut.png");
 static SPRITESHEET: &[u8] = include_bytes!("../assets/walk-turn.spritesheet.png");
@@ -9,16 +10,33 @@ static SPRITESHEET: &[u8] = include_bytes!("../assets/walk-turn.spritesheet.png"
 fn create_clut() -> DynamicImage {
     DynamicImage::ImageRgba8(ImageBuffer::from_vec(16, 16, CLUT.to_vec()).unwrap())
 }
+fn create_spritesheet() -> DynamicImage {
+    let decoder = PngDecoder::new(Cursor::new(SPRITESHEET)).expect("failed to create decoder");
+    DynamicImage::from_decoder(decoder).expect("failed to decode png")
+}
 
 #[library_benchmark]
-#[bench::long(Rgba::<u8>::from([124; 4]), create_clut())]
-fn bench_find_closest_color_in_clut(pixel: Rgba<u8>, clut: DynamicImage) -> (u32, u32) {
+#[bench::long(255, Vec3A::splat(128.0), create_clut())]
+fn bench_find_closest_color_in_clut(alpha: u8, pixel: Vec3A, clut: DynamicImage) -> (u32, u32) {
     black_box(find_closest_color_in_clut(
+        black_box(alpha),
         black_box(pixel),
         black_box(&clut),
     ))
 }
 
-library_benchmark_group!(name = bench, benchmarks = bench_find_closest_color_in_clut);
+#[library_benchmark]
+#[bench::long(create_spritesheet(), create_clut())]
+fn bench_process_image(
+    spritesheet: DynamicImage,
+    clut: DynamicImage,
+) -> miette::Result<DynamicImage> {
+    black_box(process_image(black_box(&spritesheet), black_box(&clut)))
+}
+
+library_benchmark_group!(
+    name = bench,
+    benchmarks = [bench_find_closest_color_in_clut, bench_process_image]
+);
 
 main!(library_benchmark_groups = bench);

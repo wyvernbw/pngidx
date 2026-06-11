@@ -12,11 +12,13 @@ fn criterion_benchmark(c: &mut Criterion) {
     let decoder = PngDecoder::new(Cursor::new(SPRITESHEET)).expect("failed to create decoder");
     let spritesheet = DynamicImage::from_decoder(decoder).expect("failed to decode png");
 
-    c.bench_function("process_image", |b| {
-        b.iter(|| {
-            process_image(&clut, &spritesheet).expect("bench failed");
+    c.benchmark_group("process_image")
+        .sample_size(20)
+        .bench_function("process_image", |b| {
+            b.iter(|| {
+                process_image(black_box(&clut), black_box(&spritesheet)).expect("bench failed");
+            });
         });
-    });
 }
 
 criterion_group!(benches, criterion_benchmark);
