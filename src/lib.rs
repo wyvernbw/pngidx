@@ -13,13 +13,11 @@ use image::{
 use miette::{IntoDiagnostic, miette};
 use rayon::{
     iter::{
-        IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator,
-        IntoParallelRefMutIterator, ParallelBridge, ParallelIterator,
+        IndexedParallelIterator, IntoParallelRefIterator, IntoParallelRefMutIterator,
+        ParallelIterator,
     },
-    slice::{ParallelSlice, ParallelSliceMut},
+    slice::ParallelSlice,
 };
-
-const CACHELINE: usize = 64;
 
 #[derive(Debug, Parser)]
 struct CliArgs {
@@ -102,7 +100,7 @@ pub fn find_closest_color_in_clut(alpha: u8, pixel: Vec3A, clut: &DynamicImage) 
             let x = idx.wrapping_rem(w);
             let y = idx.wrapping_div(w);
             let color = Vec3A::from_array([bytes[0] as f32, bytes[1] as f32, bytes[2] as f32]);
-            (color.distance(pixel), (x, y))
+            (color.distance_squared(pixel), (x, y))
         })
         .max_by(|(dist_a, _), (dist_b, _)| {
             dist_a
