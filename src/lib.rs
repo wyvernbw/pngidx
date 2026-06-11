@@ -5,7 +5,7 @@ use std::{
 };
 
 use clap::Parser;
-use glam::U8Vec4;
+use glam::{U8Vec4, Vec3A};
 use image::{
     DynamicImage, GenericImageView, GrayImage, Rgba,
     codecs::png::{PngDecoder, PngEncoder},
@@ -84,10 +84,10 @@ fn read_png(path: &Path) -> miette::Result<DynamicImage> {
 }
 
 pub fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32, u32) {
-    let pixel = U8Vec4::from_array(pixel.0);
-    if pixel.w == 0 {
+    if pixel.0[3] == 0 {
         return (0, 0);
     }
+    let pixel = Vec3A::from_array([pixel.0[0] as f32, pixel.0[1] as f32, pixel.0[2] as f32]);
 
     let (w, _) = clut.dimensions();
     let closest = clut
@@ -95,13 +95,18 @@ pub fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32,
         .chunks_exact(4)
         .enumerate()
         .map(|(idx, bytes)| {
+            assert!(bytes.len() == 4);
             let idx = idx as u32;
             let x = idx.wrapping_rem(w);
             let y = idx.wrapping_div(w);
-            let color = U8Vec4::from_slice(bytes);
-            (color.chebyshev_distance(pixel), (x, y))
+            let color = Vec3A::from_array([bytes[0] as f32, bytes[1] as f32, bytes[2] as f32]);
+            (color.distance(pixel), (x, y))
         })
-        .max_by(|(dist_a, _), (dist_b, _)| dist_a.cmp(dist_b));
+        .max_by(|(dist_a, _), (dist_b, _)| {
+            dist_a
+                .partial_cmp(dist_b)
+                .unwrap_or(std::cmp::Ordering::Less)
+        });
     match closest {
         Some((_, uv)) => uv,
         None => (0, 0), // first pixel in clut is transparency
