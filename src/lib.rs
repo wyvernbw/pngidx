@@ -13,8 +13,8 @@ use image::{
 use miette::{IntoDiagnostic, miette};
 use rayon::{
     iter::{
-        IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelBridge,
-        ParallelIterator,
+        IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator,
+        IntoParallelRefMutIterator, ParallelBridge, ParallelIterator,
     },
     slice::{ParallelSlice, ParallelSliceMut},
 };
@@ -122,15 +122,13 @@ pub fn process_image(img: &DynamicImage, clut: &DynamicImage) -> miette::Result<
     let clut = &clut;
     let mut new_img = vec![0u8; (w * h) as usize];
     img.as_bytes()
-        .par_chunks(CACHELINE)
-        .zip(new_img.par_chunks_exact_mut(CACHELINE / 4))
-        .for_each(|(data, out)| {
-            for (src, dest) in data.chunks_exact(4).zip(out) {
-                let pixel = Vec3A::from_array([src[0] as f32, src[1] as f32, src[2] as f32]);
-                let (x, y) = find_closest_color_in_clut(src[3], pixel, clut);
-                let coord = (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8);
-                *dest = coord;
-            }
+        .par_chunks_exact(4)
+        .zip(new_img.par_iter_mut())
+        .for_each(|(src, dest)| {
+            let pixel = Vec3A::from_array([src[0] as f32, src[1] as f32, src[2] as f32]);
+            let (x, y) = find_closest_color_in_clut(src[3], pixel, clut);
+            let coord = (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8);
+            *dest = coord;
         });
     let new_img_len = new_img.len();
 
