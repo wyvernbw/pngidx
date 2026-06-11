@@ -11,7 +11,12 @@ use image::{
     codecs::png::{PngDecoder, PngEncoder},
 };
 use miette::{IntoDiagnostic, miette};
-use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
+use rayon::{
+    iter::{
+        IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelIterator,
+    },
+    slice::ParallelSlice,
+};
 
 #[derive(Debug, Parser)]
 struct CliArgs {
@@ -85,14 +90,16 @@ pub fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32,
     }
 
     let (w, h) = clut.dimensions();
-    let closest = (0..h)
-        .into_par_iter()
-        .flat_map(|y| {
-            (0..w).into_par_iter().map(move |x| {
-                let color = clut.get_pixel(x, y);
-                let color = U8Vec4::from_array(color.0);
-                (color.chebyshev_distance(pixel), (x, y))
-            })
+    let closest = clut
+        .as_bytes()
+        .chunks_exact(4)
+        .enumerate()
+        .map(|(idx, bytes)| {
+            let idx = idx as u32;
+            let x = idx % w;
+            let y = idx / h;
+            let color = U8Vec4::from_slice(bytes);
+            (color.chebyshev_distance(pixel), (x, y))
         })
         .max_by(|(dist_a, _), (dist_b, _)| dist_a.cmp(dist_b));
     match closest {
