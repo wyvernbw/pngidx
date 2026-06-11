@@ -1,0 +1,23 @@
+use std::{hint::black_box, io::Cursor};
+
+use criterion::{Criterion, criterion_group, criterion_main};
+use image::{DynamicImage, ImageBuffer, codecs::png::PngDecoder};
+use pngidx::process_image;
+
+static CLUT: &[u8] = include_bytes!("../assets/walk-turn.clut.png");
+static SPRITESHEET: &[u8] = include_bytes!("../assets/walk-turn.spritesheet.png");
+
+fn criterion_benchmark(c: &mut Criterion) {
+    let clut = DynamicImage::ImageRgba8(ImageBuffer::from_vec(16, 16, CLUT.to_vec()).unwrap());
+    let decoder = PngDecoder::new(Cursor::new(SPRITESHEET)).expect("failed to create decoder");
+    let spritesheet = DynamicImage::from_decoder(decoder).expect("failed to decode png");
+
+    c.bench_function("process_image", |b| {
+        b.iter(|| {
+            process_image(&clut, &spritesheet).expect("bench failed");
+        });
+    });
+}
+
+criterion_group!(benches, criterion_benchmark);
+criterion_main!(benches);

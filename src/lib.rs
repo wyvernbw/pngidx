@@ -10,7 +10,6 @@ use image::{
     DynamicImage, GenericImageView, GrayImage, Rgba,
     codecs::png::{PngDecoder, PngEncoder},
 };
-use miette::{EyreContext, GraphicalReportHandler, Report};
 use miette::{IntoDiagnostic, miette};
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 
@@ -26,7 +25,7 @@ struct CliArgs {
     paths: Vec<PathBuf>,
 }
 
-fn main() -> miette::Result<()> {
+pub fn run_pngidx() -> miette::Result<()> {
     let cli = CliArgs::parse();
 
     let clut = read_png(&cli.clut)?;
@@ -51,30 +50,7 @@ fn main() -> miette::Result<()> {
                     return Ok(());
                 }
             };
-            let (w, h) = img.dimensions();
-            let new_img = {
-                let img = &img;
-                let clut = &clut;
-                let new_img = (0..h)
-                    .into_par_iter()
-                    .flat_map(|y| {
-                        (0..w).into_par_iter().map(move |x| {
-                            let pixel = img.get_pixel(x, y);
-                            let (x, y) = find_closest_color_in_clut(pixel, clut);
-                            (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8)
-                        })
-                    })
-                    .collect::<Vec<u8>>();
-                let new_img_len = new_img.len();
-
-                DynamicImage::ImageLuma8(GrayImage::from_vec(w, h, new_img).ok_or_else(|| {
-                    miette!(
-                        "computed luma buffer is not big enough: expected {}, got {}",
-                        w * h,
-                        new_img_len
-                    )
-                })?)
-            };
+            let new_img = process_image(&img, &clut)?;
 
             let path = match cli.overwrite {
                 true => img_path,
@@ -102,7 +78,7 @@ fn read_png(path: &Path) -> miette::Result<DynamicImage> {
     DynamicImage::from_decoder(img).into_diagnostic()
 }
 
-fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32, u32) {
+pub fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32, u32) {
     let pixel = U8Vec4::from_array(pixel.0);
     if pixel.w == 0 {
         return (0, 0);
@@ -123,4 +99,31 @@ fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32, u32
         Some((_, uv)) => uv,
         None => (0, 0), // first pixel in clut is transparency
     }
+}
+
+pub fn process_image(img: &DynamicImage, clut: &DynamicImage) -> miette::Result<DynamicImage> {
+    let (w, h) = img.dimensions();
+    let img = &img;
+    let clut = &clut;
+    let new_img = (0..h)
+        .into_par_iter()
+        .flat_map(|y| {
+            (0..w).into_par_iter().map(move |x| {
+                let pixel = img.get_pixel(x, y);
+                let (x, y) = find_closest_color_in_clut(pixel, clut);
+                (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8)
+            })
+        })
+        .collect::<Vec<u8>>();
+    let new_img_len = new_img.len();
+
+    let img = DynamicImage::ImageLuma8(GrayImage::from_vec(w, h, new_img).ok_or_else(|| {
+        miette!(
+            "computed luma buffer is not big enough: expected {}, got {}",
+            w * h,
+            new_img_len
+        )
+    })?);
+
+    Ok(img)
 }
