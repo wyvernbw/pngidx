@@ -89,15 +89,15 @@ pub fn find_closest_color_in_clut(pixel: Rgba<u8>, clut: &DynamicImage) -> (u32,
         return (0, 0);
     }
 
-    let (w, h) = clut.dimensions();
+    let (w, _) = clut.dimensions();
     let closest = clut
         .as_bytes()
         .chunks_exact(4)
         .enumerate()
         .map(|(idx, bytes)| {
             let idx = idx as u32;
-            let x = idx % w;
-            let y = idx / h;
+            let x = idx.wrapping_rem(w);
+            let y = idx.wrapping_div(w);
             let color = U8Vec4::from_slice(bytes);
             (color.chebyshev_distance(pixel), (x, y))
         })
