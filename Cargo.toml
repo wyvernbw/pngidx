@@ -21,6 +21,15 @@ opt-level = 3
 codegen-units = 1
 panic = "abort"
 
+[profile.release-debug]
+inherits = "release"
+strip = false
+debug = true
+lto = true
+opt-level = 3
+codegen-units = 1
+panic = "abort"
+
 [dev-dependencies]
 criterion = "0.8.2"
 gungraun = "0.19.2"

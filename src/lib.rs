@@ -7,7 +7,7 @@ use std::{
 use clap::Parser;
 use glam::{U8Vec4, Vec3A};
 use image::{
-    DynamicImage, GenericImageView, GrayImage, Rgba,
+    DynamicImage, GenericImageView, GrayImage, Pixel, Rgba,
     codecs::png::{PngDecoder, PngEncoder},
 };
 use miette::{IntoDiagnostic, miette};
@@ -117,14 +117,13 @@ pub fn process_image(img: &DynamicImage, clut: &DynamicImage) -> miette::Result<
     let (w, h) = img.dimensions();
     let img = &img;
     let clut = &clut;
-    let new_img = (0..h)
-        .into_par_iter()
-        .flat_map(|y| {
-            (0..w).into_par_iter().map(move |x| {
-                let pixel = img.get_pixel(x, y);
-                let (x, y) = find_closest_color_in_clut(pixel, clut);
-                (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8)
-            })
+    let new_img = img
+        .as_bytes()
+        .chunks_exact(4)
+        .map(|bytes| {
+            let pixel = Rgba::from_slice(bytes);
+            let (x, y) = find_closest_color_in_clut(*pixel, clut);
+            (((x & 0xf) as u8) << 4) | ((y & 0xf) as u8)
         })
         .collect::<Vec<u8>>();
     let new_img_len = new_img.len();
