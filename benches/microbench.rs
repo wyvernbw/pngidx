@@ -1,7 +1,10 @@
 use glam::Vec3A;
 use gungraun::prelude::*;
 use image::{DynamicImage, ImageBuffer, Rgba, codecs::png::PngDecoder};
-use pngidx::{find_closest_color_in_clut, rgba8_to_luma8_grayscale, rgba8_to_luma8_indexed};
+use pngidx::{
+    find_closest_color_in_clut, rgba8_to_luma8_gray1, rgba8_to_luma8_grayscale,
+    rgba8_to_luma8_indexed,
+};
 use std::{hint::black_box, io::Cursor};
 
 static CLUT: &[u8] = include_bytes!("../assets/walk-turn.clut.png");
@@ -43,12 +46,21 @@ fn bench_rgba8_to_luma8_grayscale(spritesheet: DynamicImage) -> miette::Result<D
     black_box(rgba8_to_luma8_grayscale(black_box(&spritesheet)))
 }
 
+#[library_benchmark]
+#[bench::long(create_spritesheet())]
+fn bench_rgba8_to_luma8_gray1(spritesheet: DynamicImage) -> miette::Result<DynamicImage> {
+    black_box(rgba8_to_luma8_gray1(black_box(&spritesheet)))
+}
+
 library_benchmark_group!(
     name = bench,
     benchmarks = [
         bench_find_closest_color_in_clut,
         bench_rgba8_to_luma8_indexed,
-        bench_rgba8_to_luma8_grayscale
+        // cannot bench this because current valgrind doesnt support the simd instructions
+        // required.
+        // bench_rgba8_to_luma8_grayscale,
+        bench_rgba8_to_luma8_gray1
     ]
 );
 

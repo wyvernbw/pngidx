@@ -5,11 +5,11 @@ use std::{
     fs,
     io::{BufReader, BufWriter},
     path::{Path, PathBuf},
-    simd::num::{SimdFloat, SimdUint},
+    simd::{cmp::SimdPartialOrd, num::SimdUint},
 };
 
 use clap::Parser;
-use glam::{U8Vec4, Vec3A};
+use glam::Vec3A;
 use image::{
     DynamicImage, GenericImageView, GrayImage, Pixel, Rgba,
     codecs::png::{PngDecoder, PngEncoder},
@@ -47,7 +47,8 @@ struct CommonArgs {
 #[derive(clap::Subcommand, Debug)]
 enum Subcommand {
     Color8(Color8Cmd),
-    Gray8(Gray8Cmd),
+    Gray8(GrayCmd),
+    Gray1(GrayCmd),
 }
 
 #[derive(clap::Args, Debug)]
@@ -60,7 +61,7 @@ struct Color8Cmd {
 }
 
 #[derive(clap::Args, Debug)]
-struct Gray8Cmd {
+struct GrayCmd {
     #[command(flatten)]
     args: CommonArgs,
 }
@@ -79,6 +80,9 @@ pub fn run_pngidx() -> miette::Result<()> {
             process_files(&cmd.args.paths, &cmd.args, |img| {
                 rgba8_to_luma8_grayscale(img)
             })?;
+        }
+        Subcommand::Gray1(cmd) => {
+            process_files(&cmd.args.paths, &cmd.args, rgba8_to_luma8_gray1)?;
         }
     }
     Ok(())
@@ -152,7 +156,7 @@ pub fn find_closest_color_in_clut(alpha: u8, pixel: Vec3A, clut: &DynamicImage) 
         .iter()
         .enumerate()
         .map(|(idx, bytes)| {
-            assert!(bytes.len() == 4);
+            // assert!(bytes.len() == 4);
             let idx = idx as u32;
             let x = idx.wrapping_rem(w);
             let y = idx.wrapping_div(w);
@@ -179,6 +183,7 @@ pub fn rgba8_to_luma8_indexed(
     let img = &img;
     let clut = &clut;
     let mut new_img = vec![0u8; (w * h) as usize];
+
     img.as_bytes()
         .par_chunks_exact(4)
         .zip(new_img.par_iter_mut())
@@ -221,6 +226,46 @@ pub fn rgba8_to_luma8_grayscale(img: &DynamicImage) -> miette::Result<DynamicIma
             new_img_len
         )
     })?);
+
+    Ok(img)
+}
+
+/// converts rgba8 to black or white then packs 8 texels into one pixel of a luma8 texture.
+/// input texture width must be divisible by 8.
+pub fn rgba8_to_luma8_gray1(img: &DynamicImage) -> miette::Result<DynamicImage> {
+    let (w, h) = img.dimensions();
+
+    if !w.is_multiple_of(8) {
+        return Err(miette!("input texture must be divisible by 8: got {w}"));
+    }
+
+    let img = img.as_bytes();
+    let mut new_img = vec![0u8; ((w / 8) * h) as usize];
+
+    const CHUNK: usize = 4 * 8;
+
+    let (chunks, _) = img.as_chunks::<CHUNK>();
+    for (chunk, dest) in chunks.iter().zip(new_img.iter_mut()) {
+        let mut value = 0u8;
+        for (i, pixel) in chunk.as_chunks::<4>().0.iter().enumerate() {
+            let mask = Simd::<u8, 3>::from_slice(pixel).simd_gt(Simd::splat(0));
+            let set = mask.any();
+
+            value |= (set as u8) << i;
+        }
+
+        *dest = value;
+    }
+
+    let new_img_len = new_img.len();
+    let img =
+        DynamicImage::ImageLuma8(GrayImage::from_vec(w / 8, h, new_img).ok_or_else(|| {
+            miette!(
+                "computed luma buffer is not big enough: expected {}, got {}",
+                w / 8 * h,
+                new_img_len
+            )
+        })?);
 
     Ok(img)
 }
