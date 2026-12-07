@@ -2,7 +2,7 @@ use std::{hint::black_box, io::Cursor};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use image::{DynamicImage, ImageBuffer, codecs::png::PngDecoder};
-use pngidx::process_image;
+use pngidx::{rgba8_to_luma8_grayscale, rgba8_to_luma8_indexed};
 
 static CLUT: &[u8] = include_bytes!("../assets/walk-turn.clut.png");
 static SPRITESHEET: &[u8] = include_bytes!("../assets/walk-turn.spritesheet.png");
@@ -14,9 +14,15 @@ fn criterion_benchmark(c: &mut Criterion) {
 
     c.benchmark_group("process_image")
         .sample_size(10)
-        .bench_function("process_image", |b| {
+        .bench_function("rgba8_to_luma8_indexed", |b| {
             b.iter(|| {
-                process_image(black_box(&clut), black_box(&spritesheet)).expect("bench failed");
+                rgba8_to_luma8_indexed(black_box(&clut), black_box(&spritesheet))
+                    .expect("bench failed");
+            });
+        })
+        .bench_function("rgba8_to_luma8_grayscale", |b| {
+            b.iter(|| {
+                rgba8_to_luma8_grayscale(black_box(&spritesheet)).expect("bench failed");
             });
         });
 }

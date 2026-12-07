@@ -1,7 +1,7 @@
 use glam::Vec3A;
 use gungraun::prelude::*;
 use image::{DynamicImage, ImageBuffer, Rgba, codecs::png::PngDecoder};
-use pngidx::{find_closest_color_in_clut, process_image};
+use pngidx::{find_closest_color_in_clut, rgba8_to_luma8_grayscale, rgba8_to_luma8_indexed};
 use std::{hint::black_box, io::Cursor};
 
 static CLUT: &[u8] = include_bytes!("../assets/walk-turn.clut.png");
@@ -27,16 +27,29 @@ fn bench_find_closest_color_in_clut(alpha: u8, pixel: Vec3A, clut: DynamicImage)
 
 #[library_benchmark]
 #[bench::long(create_spritesheet(), create_clut())]
-fn bench_process_image(
+fn bench_rgba8_to_luma8_indexed(
     spritesheet: DynamicImage,
     clut: DynamicImage,
 ) -> miette::Result<DynamicImage> {
-    black_box(process_image(black_box(&spritesheet), black_box(&clut)))
+    black_box(rgba8_to_luma8_indexed(
+        black_box(&spritesheet),
+        black_box(&clut),
+    ))
+}
+
+#[library_benchmark]
+#[bench::long(create_spritesheet())]
+fn bench_rgba8_to_luma8_grayscale(spritesheet: DynamicImage) -> miette::Result<DynamicImage> {
+    black_box(rgba8_to_luma8_grayscale(black_box(&spritesheet)))
 }
 
 library_benchmark_group!(
     name = bench,
-    benchmarks = [bench_find_closest_color_in_clut, bench_process_image]
+    benchmarks = [
+        bench_find_closest_color_in_clut,
+        bench_rgba8_to_luma8_indexed,
+        bench_rgba8_to_luma8_grayscale
+    ]
 );
 
 main!(library_benchmark_groups = bench);
